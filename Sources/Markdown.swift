@@ -24,11 +24,15 @@ enum Markdown {
 
     private static func re(_ p: String) -> NSRegularExpression { try! NSRegularExpression(pattern: p) }
     private static let headingRe = re(#"^#{1,6}(\s|$)"#)
+    private static let listPrefixRe = re(#"^\s*(?:[-*+]|\d+[.)]) (?:\[[ xX]\] )?"#)
     private static let todoRe = re(#"^(\s*[-*+] )\[([ xX])\](?=\s|$)"#)
     // Slack-style *bold*: single asterisks, not touching word characters or other asterisks.
     private static let boldRe = re(#"(?<![*\w])\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?![*\w])"#)
     private static let mdLinkRe = re(#"\[([^\]\n]+)\]\(([^)\s]+)\)"#)
     private static let urlRe = re(#"\bhttps?://[^\s<>()\[\]]+"#)
+
+    /// Width of one character in the (monospaced) base font.
+    static let charWidth = ("0" as NSString).size(withAttributes: [.font: baseFont]).width
 
     static func apply(to storage: NSTextStorage, activeRanges: [NSRange]) {
         let text = storage.string as NSString
@@ -59,6 +63,13 @@ enum Markdown {
         // Heading: whole line heavy, keep the #s.
         let isHeading = headingRe.firstMatch(in: text as String, range: line) != nil
         if isHeading { storage.addAttribute(.font, value: headingFont, range: line) }
+
+        // Lists: wrapped lines hang-indent to line up with the text after the bullet/checkbox.
+        if let m = listPrefixRe.firstMatch(in: text as String, range: line) {
+            let style = NSMutableParagraphStyle()
+            style.headIndent = CGFloat(m.range.length) * charWidth
+            storage.addAttribute(.paragraphStyle, value: style, range: line)
+        }
 
         // Todo: `- [ ] ` → checkbox drawn over the `[ ]`; the `- ` is blanked so nothing shifts.
         if let m = todoRe.firstMatch(in: text as String, range: line) {
