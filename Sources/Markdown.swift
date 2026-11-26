@@ -1,6 +1,6 @@
 import AppKit
 
-// Light markdown: headings, **bold**, todo checkboxes, bare URLs and [text](url) links.
+// Light markdown: headings, *bold*, todo checkboxes, bare URLs and [text](url) links.
 //
 // The text is always plain markdown. Styling is attributes only. Lines touched by
 // the selection (while the note is focused) show their raw markdown; every other
@@ -25,7 +25,8 @@ enum Markdown {
     private static func re(_ p: String) -> NSRegularExpression { try! NSRegularExpression(pattern: p) }
     private static let headingRe = re(#"^#{1,6}(\s|$)"#)
     private static let todoRe = re(#"^(\s*[-*+] )\[([ xX])\](?=\s|$)"#)
-    private static let boldRe = re(#"\*\*(?=\S)(.+?)(?<=\S)\*\*"#)
+    // Slack-style *bold*: single asterisks, not touching word characters or other asterisks.
+    private static let boldRe = re(#"(?<![*\w])\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?![*\w])"#)
     private static let mdLinkRe = re(#"\[([^\]\n]+)\]\(([^)\s]+)\)"#)
     private static let urlRe = re(#"\bhttps?://[^\s<>()\[\]]+"#)
 
@@ -76,11 +77,11 @@ enum Markdown {
             }
         }
 
-        // **bold**
+        // *bold*
         for m in boldRe.matches(in: text as String, range: line) {
             if !isHeading { storage.addAttribute(.font, value: boldFont, range: m.range(at: 1)) }
-            hide(NSRange(location: m.range.location, length: 2))
-            hide(NSRange(location: NSMaxRange(m.range) - 2, length: 2))
+            hide(NSRange(location: m.range.location, length: 1))
+            hide(NSRange(location: NSMaxRange(m.range) - 1, length: 1))
         }
 
         // [text](url)

@@ -33,7 +33,7 @@ Add it to **System Settings → General → Login Items** to start it at login.
 Light markdown, rendered on every line except the one you're editing (which stays raw):
 
 - `# Heading` — heavy bold, `#` kept
-- `**bold**` — semibold, markers hidden
+- `*bold*` (Slack-style single asterisks) — semibold, markers hidden
 - `- [ ] todo` — clickable checkbox; checking it writes the `x` into the text
 - `https://…` and `[text](url)` — underlined, click to open
 
