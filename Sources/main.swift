@@ -170,8 +170,16 @@ final class NoteWindow: NSWindow {
 
         let container = ContainerView(frame: NSRect(origin: .zero, size: defaultSize))
 
-        let scroll = NSTextView.scrollableTextView()
-        scroll.frame = container.bounds
+        // TextKit 1 stack so NoteLayoutManager can hide glyphs and draw checkboxes.
+        let storage = NSTextStorage()
+        let layout = NoteLayoutManager()
+        storage.addLayoutManager(layout)
+        let textContainer = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        textContainer.widthTracksTextView = true
+        textContainer.lineFragmentPadding = 0
+        layout.addTextContainer(textContainer)
+
+        let scroll = NSScrollView(frame: container.bounds)
         scroll.autoresizingMask = [.width, .height]
         scroll.drawsBackground = false
         scroll.automaticallyAdjustsContentInsets = false
@@ -180,24 +188,29 @@ final class NoteWindow: NSWindow {
         scroll.autohidesScrollers = true
         scroll.scrollerStyle = .overlay
 
-        let tv = scroll.documentView as! NSTextView
-        tv.font = .monospacedSystemFont(ofSize: fontSize, weight: .regular)
+        let tv = NoteTextView(frame: NSRect(origin: .zero, size: scroll.contentSize), textContainer: textContainer)
+        tv.minSize = NSSize(width: 0, height: 0)
+        tv.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        tv.isVerticallyResizable = true
+        tv.isHorizontallyResizable = false
+        tv.autoresizingMask = [.width]
+        tv.font = Markdown.baseFont
         tv.textColor = .textColor
         tv.drawsBackground = false
         tv.textContainerInset = NSSize(width: padding, height: padding)
-        tv.textContainer?.lineFragmentPadding = 0
         tv.isRichText = false
         tv.allowsUndo = true
         tv.isAutomaticQuoteSubstitutionEnabled = false
         tv.isAutomaticDashSubstitutionEnabled = false
         tv.isAutomaticTextReplacementEnabled = false
+        tv.isAutomaticLinkDetectionEnabled = false
         tv.isAutomaticSpellingCorrectionEnabled = false
         tv.isContinuousSpellCheckingEnabled = false
         tv.isGrammarCheckingEnabled = false
-        tv.typingAttributes = [
-            .font: NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular),
-            .foregroundColor: NSColor.textColor,
-        ]
+        tv.typingAttributes = Markdown.baseAttributes
+        // Links keep the text colour; Markdown adds the underline itself.
+        tv.linkTextAttributes = [.cursor: NSCursor.pointingHand]
+        scroll.documentView = tv
         container.addSubview(scroll)
 
         // Resize handles overlay the text, which still fills the window.
@@ -236,6 +249,10 @@ final class NoteWindow: NSWindow {
         level = level == .floating ? .normal : .floating
         dot.needsDisplay = true
     }
+
+    // Lines render fully when the note isn't focused, raw under the caret when it is.
+    override func becomeKey() { super.becomeKey(); (firstResponder as? NoteTextView)?.restyle() }
+    override func resignKey() { super.resignKey(); (firstResponder as? NoteTextView)?.restyle() }
 
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }

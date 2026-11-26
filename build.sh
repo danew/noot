@@ -7,7 +7,7 @@ APP=build/noot.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 
-swiftc -O -swift-version 5 Sources/main.swift -o "$APP/Contents/MacOS/noot"
+swiftc -O -swift-version 5 Sources/*.swift -o "$APP/Contents/MacOS/noot"
 
 cat > "$APP/Contents/Info.plist" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>

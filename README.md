@@ -28,5 +28,14 @@ Add it to **System Settings → General → Login Items** to start it at login.
 | Pin on top (dot fills) | double-click the dot, or `⌘T` |
 | Quit | menu bar icon → Quit |
 
+## Markdown
+
+Light markdown, rendered on every line except the one you're editing (which stays raw):
+
+- `# Heading` — heavy bold, `#` kept
+- `**bold**` — semibold, markers hidden
+- `- [ ] todo` — clickable checkbox; checking it writes the `x` into the text
+- `https://…` and `[text](url)` — underlined, click to open
+
 Shortcut, padding, font size and window size are constants at the top of
 `Sources/main.swift`.
