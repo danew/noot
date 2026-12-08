@@ -36,7 +36,7 @@ enum Markdown {
     /// For a list line (without its newline): the length of its marker prefix, whether
     /// anything follows the prefix, and the prefix the next item should start with.
     /// `1.` continues as `2.`; a todo (checked or not) continues as an unchecked `[ ]`.
-    static func listContinuation(of line: String) -> (prefixLength: Int, isEmpty: Bool, next: String)? {
+    static func listContinuation(of line: String) -> (prefixLength: Int, indent: String, isEmpty: Bool, next: String)? {
         let ns = line as NSString
         guard let m = listPartsRe.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) else { return nil }
         func group(_ i: Int) -> String? {
@@ -52,7 +52,33 @@ enum Markdown {
         next += " "
         if group(5) != nil { next += "[ ] " }
         let rest = ns.substring(from: m.range.length)
-        return (m.range.length, rest.trimmingCharacters(in: .whitespaces).isEmpty, next)
+        return (m.range.length, group(1) ?? "", rest.trimmingCharacters(in: .whitespaces).isEmpty, next)
+    }
+
+    /// Indent width in columns (a tab counts as 4).
+    private static func indentWidth(_ line: String) -> Int {
+        var w = 0
+        for c in line {
+            if c == " " { w += 1 } else if c == "\t" { w += 4 } else { break }
+        }
+        return w
+    }
+
+    /// The marker an empty, indented list item becomes when moved up one nesting level.
+    /// `above` is the preceding lines, nearest first. The new level is the nearest line
+    /// above with less indentation: a list item there is continued (so `1.` → `2.`);
+    /// otherwise the item keeps its own marker at that indentation.
+    /// Returns nil if `line` isn't an indented list item.
+    static func outdentedMarker(of line: String, above: some Sequence<String>) -> String? {
+        guard let item = listContinuation(of: line), !item.indent.isEmpty else { return nil }
+        let width = indentWidth(item.indent)
+        let ownMarker = String((line as NSString).substring(to: item.prefixLength).dropFirst(item.indent.count))
+        for prev in above where !prev.trimmingCharacters(in: .whitespaces).isEmpty {
+            guard indentWidth(prev) < width else { continue }
+            if let parent = listContinuation(of: prev) { return parent.next }
+            return String(prev.prefix { $0 == " " || $0 == "\t" }) + ownMarker
+        }
+        return ownMarker
     }
 
     /// Width of one character in the (monospaced) base font.
@@ -235,7 +261,8 @@ final class NoteTextView: NSTextView {
         if !stillSelecting { restyle() }
     }
 
-    // Return on a list line starts the next item; Return on an empty item ends the list.
+    // Return on a list line starts the next item. Return on an empty item moves it up one
+    // nesting level, or ends the list if it's already at the top level.
     // Pressing it with the caret inside the marker itself is a plain newline.
     override func insertNewline(_ sender: Any?) {
         let text = string as NSString
@@ -251,16 +278,22 @@ final class NoteTextView: NSTextView {
             return super.insertNewline(sender)
         }
         if list.isEmpty && sel.length == 0 {
-            // Clear the dangling marker (and any trailing spaces) instead of adding another.
+            // Nested: outdent the marker. Top level: clear it instead of adding another.
+            let replacement = Markdown.outdentedMarker(of: line, above: linesAbove(para.location)) ?? ""
             let r = NSRange(location: para.location, length: lineEnd - para.location)
-            if shouldChangeText(in: r, replacementString: "") {
-                textStorage?.replaceCharacters(in: r, with: "")
+            if shouldChangeText(in: r, replacementString: replacement) {
+                textStorage?.replaceCharacters(in: r, with: replacement)
                 didChangeText()
-                setSelectedRange(NSRange(location: para.location, length: 0))
+                setSelectedRange(NSRange(location: para.location + (replacement as NSString).length, length: 0))
             }
             return
         }
         insertText("\n" + list.next, replacementRange: sel)
+    }
+
+    /// Lines before `location`, nearest first.
+    private func linesAbove(_ location: Int) -> [String] {
+        (string as NSString).substring(to: location).components(separatedBy: .newlines).reversed()
     }
 
     override func becomeFirstResponder() -> Bool { defer { restyle() }; return super.becomeFirstResponder() }
