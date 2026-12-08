@@ -36,6 +36,8 @@ Light markdown, rendered on every line except the one you're editing (which stay
 - `*bold*` (Slack-style single asterisks) — semibold, markers hidden
 - `- [ ] todo` — clickable checkbox; checking it writes the `x` into the text
 - `https://…` and `[text](url)` — underlined, click to open
+- Return on a `-`, `1.` or `- [ ]` line starts the next item (numbers count up,
+  todos start unchecked); Return on an empty item ends the list
 
 Shortcut, padding, font size and window size are constants at the top of
 `Sources/main.swift`.

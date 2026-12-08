@@ -31,6 +31,30 @@ enum Markdown {
     private static let mdLinkRe = re(#"\[([^\]\n]+)\]\(([^)\s]+)\)"#)
     private static let urlRe = re(#"\bhttps?://[^\s<>()\[\]]+"#)
 
+    private static let listPartsRe = re(#"^(\s*)(?:([-*+])|(\d+)([.)])) (\[[ xX]\] )?"#)
+
+    /// For a list line (without its newline): the length of its marker prefix, whether
+    /// anything follows the prefix, and the prefix the next item should start with.
+    /// `1.` continues as `2.`; a todo (checked or not) continues as an unchecked `[ ]`.
+    static func listContinuation(of line: String) -> (prefixLength: Int, isEmpty: Bool, next: String)? {
+        let ns = line as NSString
+        guard let m = listPartsRe.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        func group(_ i: Int) -> String? {
+            let r = m.range(at: i)
+            return r.location == NSNotFound ? nil : ns.substring(with: r)
+        }
+        var next = group(1) ?? ""
+        if let bullet = group(2) {
+            next += bullet
+        } else if let n = group(3).flatMap({ Int($0) }), let sep = group(4) {
+            next += "\(n + 1)\(sep)"
+        }
+        next += " "
+        if group(5) != nil { next += "[ ] " }
+        let rest = ns.substring(from: m.range.length)
+        return (m.range.length, rest.trimmingCharacters(in: .whitespaces).isEmpty, next)
+    }
+
     /// Width of one character in the (monospaced) base font.
     static let charWidth = ("0" as NSString).size(withAttributes: [.font: baseFont]).width
 
@@ -209,6 +233,34 @@ final class NoteTextView: NSTextView {
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
         // Wait until a drag-select finishes so text doesn't shift under the mouse.
         if !stillSelecting { restyle() }
+    }
+
+    // Return on a list line starts the next item; Return on an empty item ends the list.
+    // Pressing it with the caret inside the marker itself is a plain newline.
+    override func insertNewline(_ sender: Any?) {
+        let text = string as NSString
+        let sel = selectedRange()
+        let para = text.paragraphRange(for: NSRange(location: sel.location, length: 0))
+        var lineEnd = NSMaxRange(para)
+        while lineEnd > para.location, "\n\r\u{2028}\u{2029}".contains(Character(text.substring(with: NSRange(location: lineEnd - 1, length: 1)))) {
+            lineEnd -= 1
+        }
+        let line = text.substring(with: NSRange(location: para.location, length: lineEnd - para.location))
+        guard let list = Markdown.listContinuation(of: line),
+              sel.location >= para.location + list.prefixLength else {
+            return super.insertNewline(sender)
+        }
+        if list.isEmpty && sel.length == 0 {
+            // Clear the dangling marker (and any trailing spaces) instead of adding another.
+            let r = NSRange(location: para.location, length: lineEnd - para.location)
+            if shouldChangeText(in: r, replacementString: "") {
+                textStorage?.replaceCharacters(in: r, with: "")
+                didChangeText()
+                setSelectedRange(NSRange(location: para.location, length: 0))
+            }
+            return
+        }
+        insertText("\n" + list.next, replacementRange: sel)
     }
 
     override func becomeFirstResponder() -> Bool { defer { restyle() }; return super.becomeFirstResponder() }
